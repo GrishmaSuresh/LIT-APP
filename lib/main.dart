@@ -41,8 +41,12 @@ import 'package:lit/ecommerce/selection_address.dart';
 import 'package:lit/ecommerce/cart_page.dart';
 void main() {
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => NotificationProvider(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider(create: (_) => WishlistService()),
+        // ❌ Removed CartService (since you deleted it)
+      ],
       child: const MyApp(),
     ),
   );
@@ -65,6 +69,13 @@ class MyApp extends StatelessWidget {
 
       routes: {
         '/home': (context) => const MainLayout(),
+
+        // ✅ Added this line for /login
+        '/login': (context) => const SignInPage(),
+
+        '/signin': (context) => const SignInPage(),
+        '/signup': (context) => const SignUpPage(),
+        '/forgot_password': (context) => const ForgotPasswordPage(),
         '/ir_icon': (context) => const IrIconPage(),
         '/profile': (context) => const ProfilePage(),
         '/newsletter': (context) => const NewsletterPage(),
@@ -72,7 +83,8 @@ class MyApp extends StatelessWidget {
         '/marketplace/sustainable': (context) => const SustainableStorePage(),
         '/marketplace/luxury': (context) => const LuxuryStorePage(),
         '/category': (context) {
-          final args = ModalRoute.of(context)!.settings.arguments as Map<String, String>;
+          final args =
+              ModalRoute.of(context)!.settings.arguments as Map<String, String>;
           return CategoryPage(
             title: args['title'] ?? 'Category',
             categoryKey: args['categoryKey'] ?? 'shop all',
@@ -96,8 +108,10 @@ class MyApp extends StatelessWidget {
         '/languageCountrySettings': (context) => const LanguageSettingsPage(),
         '/notificationSettings': (context) => const NotificationSettingsPage(),
         '/subscriptionSettings': (context) => const SubscriptionSettingsPage(),
-        '/orderPreferencesSettings': (context) => const OrderPreferencesSettingsPage(),
-        '/returnCancellationSettings': (context) => const ReturnCancellationSettingsPage(),
+        '/orderPreferencesSettings': (context) =>
+            const OrderPreferencesSettingsPage(),
+        '/returnCancellationSettings': (context) =>
+            const ReturnCancellationSettingsPage(),
         '/supportLegalSettings': (context) => const SupportLegalSettingsPage(),
         '/payment-methods': (context) => const PaymentMethodsPage(),
         '/subscription-plan-details': (context) => const SubscriptionPlanPage(),
@@ -109,6 +123,8 @@ class MyApp extends StatelessWidget {
         '/coming-soon': (context) => const ComingSoonPage(),
         '/billing-history': (context) => const BillingHistoryPage(),
         '/shipping-address': (context) => const ShippingAddressPage(),
+        
+        // ✅ CartPage now expects cartItems passed as arguments
         '/cart': (context) {
           final cartItems = ModalRoute.of(context)!.settings.arguments as List<Map<String, dynamic>>;
           return CartPage(cartItems: cartItems);
