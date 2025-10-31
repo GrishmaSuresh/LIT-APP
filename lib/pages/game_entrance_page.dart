@@ -48,7 +48,7 @@ class _GameEntrancePageState extends State<GameEntrancePage> {
       drawer: const AppDrawer(),
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: Colors.black.withOpacity(0.6),
+        backgroundColor: Colors.transparent,
         elevation: 0,
         leading: Builder(
           builder: (context) => IconButton(
@@ -58,18 +58,17 @@ class _GameEntrancePageState extends State<GameEntrancePage> {
         ),
         centerTitle: true,
         title: Image.asset('assets/images/logo.png', height: 40),
-        actions: [
-          const Padding(
+        actions: const [
+          Padding(
             padding: EdgeInsets.only(right: 0),
             child: NotificationBell(),
           ),
         ],
-
       ),
       bottomNavigationBar: CustomBottomNavBar(
         currentIndex: currentIndex,
         onTap: _onNavTapped,
-        isGame: true,
+        // Removed isGame: true, since your CustomBottomNavBar only accepts currentIndex and onTap
       ),
       body: Stack(
         children: [
@@ -86,153 +85,154 @@ class _GameEntrancePageState extends State<GameEntrancePage> {
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const SizedBox(height: 10),
+                  // 🔹 Top row: Back + Settings
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 1.0),
-                        child: GestureDetector(
-                          onTap: () => Navigator.pushNamed(context, '/home'),
-                          child: Row(
-                            children: const [
-                              Icon(Icons.arrow_back, color: Colors.white),
-                              SizedBox(width: 8),
-                              Text("Back", style: TextStyle(color: Colors.white, fontSize: 16)),
-                            ],
-                          ),
+                      GestureDetector(
+                        onTap: () => Navigator.pushNamed(context, '/home'),
+                        child: Row(
+                          children: const [
+                            Icon(Icons.arrow_back, color: Colors.white),
+                            SizedBox(width: 8),
+                            Text("Back",
+                                style: TextStyle(color: Colors.white, fontSize: 16)),
+                          ],
                         ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 1.0),
-                        child: GestureDetector(
-                          onTap: () => _showSettingsDialog(context),
-                          child: const Icon(Icons.settings, color: Colors.white),
-                        ),
+                      GestureDetector(
+                        onTap: () => _showSettingsDialog(context),
+                        child: const Icon(Icons.settings, color: Colors.white),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  Center(
+
+                  // 🔹 Expanded Center Section
+                  Expanded(
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(
-                          "LIT",
-                          style: GoogleFonts.kronaOne(
-                            fontSize: 40,
-                            fontWeight: FontWeight.w200,
-                            color: Colors.white,
-                            letterSpacing: 9,
+                        // 🟪 LIT GAME Layout
+                        Center(
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Container(
+                                width: 380,
+                                padding: const EdgeInsets.only(top: 20, bottom: 24),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(color: Colors.white, width: 3),
+                                  color: const Color(0xFF1B0428).withOpacity(0.85),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    buildShoeCard('assets/images/violet-shoe.png', -math.pi / 15),
+                                    const SizedBox(width: 8),
+                                    // 🎨 VS
+                                    Stack(
+                                      alignment: Alignment.center,
+                                      children: [
+                                        Text(
+                                          'VS',
+                                          style: TextStyle(
+                                            fontSize: 56,
+                                            fontWeight: FontWeight.w900,
+                                            foreground: Paint()
+                                              ..style = PaintingStyle.stroke
+                                              ..strokeWidth = 5
+                                              ..color = Colors.black,
+                                          ),
+                                        ),
+                                        ShaderMask(
+                                          shaderCallback: (Rect bounds) {
+                                            return const LinearGradient(
+                                              colors: [Color(0xFFB497D6), Color(0xFF6B4F9E)],
+                                              begin: Alignment.topLeft,
+                                              end: Alignment.bottomRight,
+                                            ).createShader(bounds);
+                                          },
+                                          child: const Text(
+                                            'VS',
+                                            style: TextStyle(
+                                              fontSize: 50,
+                                              fontWeight: FontWeight.w900,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(width: 8),
+                                    buildShoeCard('assets/images/blue-shoe.png', math.pi / 15),
+                                  ],
+                                ),
+                              ),
+
+                              // 🟪 LIT GAME Tab
+                              Positioned(
+                                top: -26,
+                                left: 0,
+                                right: 0,
+                                child: Center(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 26, vertical: 12),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF200D33),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: Colors.white, width: 3),
+                                    ),
+                                    child: const Text(
+                                      'LIT GAME',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 18,
+                                        color: Colors.white,
+                                        letterSpacing: 1.4,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 1),
-                        Text(
-                          "GAME",
-                          style: GoogleFonts.kronaOne(
-                            fontSize: 40,
-                            fontWeight: FontWeight.w200,
-                            color: Colors.white,
-                            letterSpacing: 9,
+
+                        const SizedBox(height: 80),
+
+                        // 🔹 Buttons
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 30),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _buildGameButton("Play Now", onTap: () {
+                                  Navigator.pushNamed(context, '/game-modes');
+                                }),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: _buildGameButton("Shop", onTap: () {
+                                  Navigator.pushNamed(context, '/game-shop');
+                                }),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 12), // Spacing between GAME and logo
-                        Image.asset(
-                          'assets/images/logo.png',
-                          height: 70,
-                          width: 70,
-                          fit: BoxFit.contain,
+                        const SizedBox(height: 20),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 100),
+                          child: _buildGameButton("Friend list", onTap: () {
+                            Navigator.pushNamed(context, '/friend-list');
+                          }),
                         ),
                       ],
                     ),
                   ),
-
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      buildShoeCard('assets/images/violet-shoe.png', -math.pi / 15),
-                      const SizedBox(width: 8),
-                      Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Text(
-                            'VS',
-                            style: TextStyle(
-                              fontSize: 52,
-                              fontWeight: FontWeight.w900,
-                              foreground: Paint()
-                                ..style = PaintingStyle.stroke
-                                ..strokeWidth = 4
-                                ..color = Colors.black,
-                            ),
-                          ),
-                          ShaderMask(
-                            shaderCallback: (Rect bounds) {
-                              return const LinearGradient(
-                                colors: [
-                                  Color(0xFFB497D6),
-                                  Color(0xFF6B4F9E),
-                                ],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ).createShader(bounds);
-                            },
-                            child: const Text(
-                              'VS',
-                              style: TextStyle(
-                                fontSize: 46,
-                                fontWeight: FontWeight.w900,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(width: 8),
-                      buildShoeCard('assets/images/blue-shoe.png', math.pi / 15),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Column(
-                    children: [
-                      const SizedBox(height: 42),
-
-                      // Top Row: Play Now & Shop
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 30),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _buildGameButton("Play Now", onTap: () {
-                              Navigator.pushNamed(context,'/game-modes' );
-                            }),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: _buildGameButton("Shop", onTap: () {
-                              Navigator.pushNamed(context,'/game-shop' );
-                            }),
-                          ),
-                        ],
-                      ),
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // Bottom: Friend List with less horizontal padding
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 100), // 👈 Reduce this as needed
-                        child: _buildGameButton("Friend list", onTap: () {
-                          Navigator.pushNamed(context,'/friend-list' );
-                        }),
-                      ),
-                    ],
-                  ),
-
                 ],
               ),
             ),
@@ -241,6 +241,7 @@ class _GameEntrancePageState extends State<GameEntrancePage> {
       ),
     );
   }
+
   Widget buildShoeCard(String imgPath, double angle) {
     return Transform.rotate(
       angle: angle,
@@ -301,6 +302,7 @@ class _GameEntrancePageState extends State<GameEntrancePage> {
       ),
     );
   }
+
   Widget _buildGameButton(String text, {required VoidCallback onTap}) {
     return GestureDetector(
       onTap: onTap,
@@ -317,10 +319,7 @@ class _GameEntrancePageState extends State<GameEntrancePage> {
             ],
             stops: [0.0, 0.5],
           ),
-          border: Border.all(
-            color: Color(0xFFAEAEAE),
-            width: 1,
-          ),
+          border: Border.all(color: Color(0xFFAEAEAE), width: 1),
           borderRadius: BorderRadius.circular(25),
           boxShadow: const [
             BoxShadow(
@@ -342,10 +341,7 @@ class _GameEntrancePageState extends State<GameEntrancePage> {
       ),
     );
   }
-
 }
-
-// ✅ Audio Settings Popup
 
 class _AudioSettingsPopup extends StatefulWidget {
   const _AudioSettingsPopup();
@@ -376,6 +372,20 @@ class _AudioSettingsPopupState extends State<_AudioSettingsPopup> {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
+              Positioned(
+                top: -6,
+                right: -6,
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context); // closes the dialog
+                  },
+                  child: Image.asset(
+                    'assets/close.png',
+                    width: 28,
+                    height: 28,
+                  ),
+                ),
+              ),
               ClipRRect(
                 borderRadius: BorderRadius.circular(20),
                 child: BackdropFilter(
@@ -461,6 +471,34 @@ class _AudioSettingsPopupState extends State<_AudioSettingsPopup> {
                               ),
                             ],
                           ),
+                          const SizedBox(height: 24),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 16,
+                            runSpacing: 16,
+                            children: [
+                              _settingsPill(
+                                icon: Icons.info_outline,
+                                label: 'How to Play',
+                                onTap: () {},
+                              ),
+                              _settingsPill(
+                                icon: Icons.privacy_tip_outlined,
+                                label: 'Privacy',
+                                onTap: () {},
+                              ),
+                              _settingsPill(
+                                icon: Icons.gavel_outlined,
+                                label: 'Terms of Service',
+                                onTap: () {},
+                              ),
+                              _settingsPill(
+                                icon: Icons.headset_mic_outlined,
+                                label: 'Help And Support',
+                                onTap: () {},
+                              ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -486,7 +524,37 @@ class _AudioSettingsPopupState extends State<_AudioSettingsPopup> {
     );
   }
 
-  Widget _buildVolumeRow(String label, double value, ValueChanged<double> onChanged) {
+  Widget _settingsPill(
+      {required IconData icon, required String label, required VoidCallback onTap}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.15),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white24),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white, size: 18),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVolumeRow(
+      String label, double value, ValueChanged<double> onChanged) {
     return Row(
       children: [
         SizedBox(
@@ -506,11 +574,15 @@ class _AudioSettingsPopupState extends State<_AudioSettingsPopup> {
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onPanUpdate: (details) {
-                  final newWidth = (details.localPosition.dx / constraints.maxWidth).clamp(0.0, 1.0);
+                  final newWidth = (details.localPosition.dx /
+                          constraints.maxWidth)
+                      .clamp(0.0, 1.0);
                   onChanged(newWidth);
                 },
                 onTapDown: (details) {
-                  final newWidth = (details.localPosition.dx / constraints.maxWidth).clamp(0.0, 1.0);
+                  final newWidth = (details.localPosition.dx /
+                          constraints.maxWidth)
+                      .clamp(0.0, 1.0);
                   onChanged(newWidth);
                 },
                 child: Container(
@@ -530,9 +602,22 @@ class _AudioSettingsPopupState extends State<_AudioSettingsPopup> {
                           child: Container(
                             decoration: const BoxDecoration(
                               gradient: LinearGradient(
-                                colors: [Color(0xFFE0E0E0), Color(0xFF8B8B8B)],
+                                colors: [
+                                  Color(0xFFE0E0E0),
+                                  Color(0xFF8B8B8B)
+                                ],
                                 begin: Alignment.centerLeft,
                                 end: Alignment.centerRight,
+                              ),
+                            ),
+                            child: Center(
+                              child: Text(
+                                '${(value * 100).round()}%',
+                                style: const TextStyle(
+                                  color: Colors.black87,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ),
@@ -554,10 +639,7 @@ class _AudioIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
 
-  const _AudioIconButton({
-    required this.icon,
-    required this.onTap,
-  });
+  const _AudioIconButton({required this.icon, required this.onTap});
 
   @override
   Widget build(BuildContext context) {

@@ -5,9 +5,11 @@ import 'package:lit/widgets/common_button.dart';
 import 'dart:ui';
 import 'package:google_fonts/google_fonts.dart';
 import 'dart:math' as math;
-import 'dart:async';
 import 'package:flutter/scheduler.dart';
 import '../widgets/notification_bell.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:lit/data/saved_items.dart';
+import 'package:lit/pages/saved_item_page.dart';
 
 class GamePage extends StatefulWidget {
   const GamePage({super.key});
@@ -22,15 +24,87 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
   int secondsRemaining = 15;
   Timer? countdownTimer;
   bool _hasStarted = false;
-  Timer? _timer;
 
   bool isFlipped = false;
-  bool _showRealCards = false;
 
   late AnimationController _flipController1;
   late AnimationController _flipController2;
-  late Animation<double> _animation1;
-  late Animation<double> _animation2;
+
+  // Shoe selection state
+  int? _selectedOption; // 1 = shoe1, 2 = shoe2
+  int _coins = 0;
+  int _hearts = 3;
+  int _streakDays = 24;
+  static const String _shoe1Price = '₹93,499';
+  static const String _shoe2Price = '₹3,500';
+
+  late AnimationController _rewardController;
+  late Animation<double> _rewardAnimation;
+  bool _showWrongReward = false;
+  bool _showCoinRewardOverlay = false;
+  static const int _coinRewardAmount = 5;
+  
+  // Fly-to-card overlay animation
+  final GlobalKey _leftCardKey = GlobalKey();
+  final GlobalKey _rightCardKey = GlobalKey();
+  late AnimationController _flyController;
+  late Animation<double> _flyAnim;
+  bool _flyIsCorrect = true;
+  bool _showFly = false;
+  double _flyStartTop = 0;
+  double _flyEndTop = 0;
+  double _flyLeft = 0;
+
+  void _selectOption(int option) {
+    setState(() {
+      _selectedOption = option;
+      if (option == 1) {
+        _showWrongReward = false;
+        _showCoinRewardOverlay = false;
+        _flyIsCorrect = true;
+      } else {
+        _hearts = (_hearts - 1).clamp(0, 999);
+        _showWrongReward = true;
+        _flyIsCorrect = false;
+      }
+    });
+    // stop timer on selection
+    countdownTimer?.cancel();
+    _rewardController.forward(from: 0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final media = MediaQuery.of(context);
+      final screenSize = media.size;
+      RenderBox? targetBox;
+      if (option == 1) {
+        targetBox = _leftCardKey.currentContext?.findRenderObject() as RenderBox?;
+      } else {
+        targetBox = _rightCardKey.currentContext?.findRenderObject() as RenderBox?;
+      }
+      if (targetBox != null) {
+        final pos = targetBox.localToGlobal(Offset.zero);
+        final width = targetBox.size.width;
+        setState(() {
+          _flyLeft = pos.dx + width / 2 - 24;
+          _flyStartTop = _flyIsCorrect ? (screenSize.height - 120) : (screenSize.height - 120);
+          _flyEndTop = pos.dy - 36;
+          _showFly = true;
+        });
+        _flyController.forward(from: 0);
+      }
+    });
+  }
+
+  void _undoSelection() {
+    setState(() {
+      if (_selectedOption == 2) {
+        _hearts += 1;
+      } else if (_selectedOption == 1) {
+        _coins = (_coins - 5).clamp(0, 999);
+      }
+
+      _selectedOption = null;
+    });
+  }
 
 
   void _onNavTapped(int index) {
@@ -58,6 +132,8 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
   void dispose() {
     _flipController1.dispose();
     _flipController2.dispose();
+    _rewardController.dispose();
+    _flyController.dispose();
     countdownTimer?.cancel();
     super.dispose();
   }
@@ -76,8 +152,23 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
       vsync: this,
     );
 
-    _animation1 = Tween<double>(begin: 0, end: 1).animate(_flipController1);
-    _animation2 = Tween<double>(begin: 0, end: 1).animate(_flipController2);
+    
+    _rewardController = AnimationController(
+      duration: const Duration(milliseconds: 900),
+      vsync: this,
+    );
+    _rewardAnimation = CurvedAnimation(parent: _rewardController, curve: Curves.easeOut);
+    
+    _flyController = AnimationController(duration: const Duration(milliseconds: 1500), vsync: this);
+    _flyAnim = CurvedAnimation(parent: _flyController, curve: Curves.easeInOutCubic);
+    _flyController.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        if (_flyIsCorrect) {
+          setState(() => _coins += _coinRewardAmount);
+        }
+        setState(() => _showFly = false);
+      }
+    });
   }
 
 
@@ -112,6 +203,7 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
             SafeArea(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -177,11 +269,14 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
                     const SizedBox(height: 16),
                     Row(
                       children: [
-                        _resourceIcon('assets/images/heart.png', '6'),
+                        _resourceIcon('assets/images/heart.png', _hearts.toString()),
                         const SizedBox(width: 8),
-                        _resourceIcon('assets/images/diamond.png', '6'),
+                        _resourceIcon('assets/images/diamond.png', _coins.toString()),
                         const SizedBox(width: 8),
-                        _resourceIcon('assets/images/fire.png', '6'),
+                        GestureDetector(
+                          onTap: _showStreakDialog,
+                          child: _resourceIcon('assets/images/fire.png', _streakDays.toString()),
+                        ),
                         const SizedBox(width: 8),
                         _resourceIcon('assets/images/purple_star.png', '2803'),
                       ],
@@ -193,12 +288,12 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.white,
-                          fontSize: 22,
+                          fontSize: 26,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 40),
                     // Inside your build method or main column (where the body is rendered)
                     !_hasStarted
                         ? buildStartPlaceholder()
@@ -206,8 +301,9 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
 
 
 
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 12),
                   ],
+                  ),
                 ),
               ),
             ),
@@ -224,45 +320,173 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
   }
 
   Widget _buildGameBody() {
-    return Column(
+    return Stack(
+      alignment: Alignment.center,
       children: [
-        Row(
+        Column(
           children: [
-            _buildOptionCard("assets/images/shoe1.png", "Option 1"),
-            const SizedBox(width: 16),
-            _buildOptionCard("assets/images/shoe2.png", "Option 2"),
-          ],
-        ),
-        const SizedBox(height: 30),
-        Center(
-          child: Text(
-            "00:${secondsRemaining.toString().padLeft(2, '0')}",
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Left card with per-card feedback
+                Expanded(
+                  child: Column(
+                    children: [
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _selectOption(1),
+                        child: Transform.translate(
+                          offset: Offset(0, _selectedOption == 1 ? -6 : 0),
+                          child: AnimatedScale(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOut,
+                            scale: _selectedOption == 1 ? 1.06 : 1.0,
+                            child: KeyedSubtree(
+                              key: _leftCardKey,
+                              child: _selectionCard(
+                                imagePath: 'assets/images/shoe1.png',
+                                label: 'BALENCIAGA',
+                                showPrice: _selectedOption != null,
+                                price: _shoe1Price,
+                                glowColor: _selectedOption == 1 ? const Color(0x6633B642) : Colors.transparent,
+                                borderColor: _selectedOption == 1 ? const Color(0xFF33B642) : null,
+                                showCorrectAnswer: _selectedOption == 1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_selectedOption == 1) ...[
+                        const SizedBox(height: 8),
+                        const Text(
+                          'CORRECT ANSWER',
+                          style: TextStyle(
+                            color: Color(0xFF33B642),
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const _RewardIcon('assets/images/gold_star.png'),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 16),
+                // Right card with per-card feedback
+                Expanded(
+                  child: Column(
+                    children: [
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _selectOption(2),
+                        child: Transform.translate(
+                          offset: Offset(0, _selectedOption == 2 ? -6 : 0),
+                          child: AnimatedScale(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOut,
+                            scale: _selectedOption == 2 ? 1.06 : 1.0,
+                            child: KeyedSubtree(
+                              key: _rightCardKey,
+                              child: _selectionCard(
+                                imagePath: 'assets/images/shoe2.png',
+                                label: 'CONVERSE',
+                                showPrice: _selectedOption != null,
+                                price: _shoe2Price,
+                                glowColor: Colors.transparent,
+                                borderColor: _selectedOption == 2 ? const Color(0xB2CA3232) : null,
+                                showWrongAnswer: _selectedOption == 2,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_selectedOption == 2) ...[
+                        const SizedBox(height: 8),
+                        const Text(
+                          'WRONG ANSWER',
+                          style: TextStyle(
+                            color: Color(0xB2CA3232),
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const _RewardIcon('assets/images/heartwrong.png'),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ),
-        ),
-        const SizedBox(height: 20),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _ActionButton(
-              label: "Hint",
-              onPressed: () => _showSkipDialog(
-                context,
-                "Are you sure you want a hint?",
-                "Hint 5",
-              ),
-            ),
-            const SizedBox(width: 16),
-            _ActionButton(
-              label: "Skip",
-              onPressed: () => _showSkipDialog(
-                context,
-                "Are you sure you want to skip?",
-                "Skip 5",
+            const SizedBox(height: 8),
+            Padding(
+              padding: EdgeInsets.only(top: _selectedOption != null ? 0 : 30),
+              child: Column(
+                children: [
+                  if (_hasStarted)
+                    Center(
+                      child: Text(
+                        "00:${secondsRemaining.toString().padLeft(2, '0')}",
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  SizedBox(height: _selectedOption != null ? 6 : 24),
+                  // Action buttons centered below both cards
+                  if (_selectedOption != null) ...[
+                    const SizedBox(height: 2.0),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (_selectedOption == 2) _primaryButton('Undo', _undoSelection),
+                        if (_selectedOption == 2) const SizedBox(width: 12),
+                        _primaryButton('Next', () {
+                          setState(() {
+                            _selectedOption = null; // reset for next round
+                            _showWrongReward = false;
+                            secondsRemaining = 15;
+                          });
+                          countdownTimer?.cancel();
+                          _startTimer();
+                        }),
+                        const SizedBox(width: 12),
+                        _primaryButton('Exit', () {
+                          _showExitConfirmation(context);
+                        }),
+                      ],
+                    ),
+                  ],
+                  // Hint / Skip Buttons with a little more spacing
+                  if (_selectedOption == null) const SizedBox(height: 20),
+                  if (_selectedOption == null)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _ActionButton(
+                          label: "Hint",
+                          onPressed: () => _showSkipDialog(
+                            context,
+                            "Are you sure you want a hint?",
+                            "Hint 5",
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        _ActionButton(
+                          label: "Skip",
+                          onPressed: () => _showSkipDialog(
+                            context,
+                            "Are you sure you want to skip?",
+                            "Skip 5",
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
               ),
             ),
           ],
@@ -286,7 +510,6 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
                     animation: rotateAnim,
                     child: child,
                     builder: (context, child) {
-                      final isUnder = (ValueKey(_hasStarted) != child!.key);
                       final tilt = (rotateAnim.value <= math.pi / 2 ? 1.0 : -1.0);
                       final transform = Matrix4.rotationY(rotateAnim.value * tilt);
                       return Transform(
@@ -317,7 +540,6 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
                     animation: rotateAnim,
                     child: child,
                     builder: (context, child) {
-                      final isUnder = (ValueKey(_hasStarted) != child!.key);
                       final tilt = (rotateAnim.value <= math.pi / 2 ? 1.0 : -1.0);
                       final transform = Matrix4.rotationY(rotateAnim.value * tilt);
                       return Transform(
@@ -504,25 +726,28 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
               borderRadius: BorderRadius.circular(16),
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                child: Container(
-                  width: 360,
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    color: const Color.fromRGBO(255, 255, 255, 0.06),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.3),
-                        blurRadius: 12,
-                        offset: const Offset(0, 6),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 360,
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        color: const Color.fromRGBO(255, 255, 255, 0.06),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.3),
+                            blurRadius: 12,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.15),
+                          width: 1.2,
+                        ),
                       ),
-                    ],
-                    border: Border.all(
-                      color: Colors.white.withOpacity(0.15),
-                      width: 1.2,
-                    ),
-                  ),
-                  child: Column(
+                      child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
@@ -632,7 +857,10 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
                         ],
                       )
                     ],
-                  ),
+                      ),
+                    ),
+                    const _DialogCloseButton(),
+                  ],
                 ),
               ),
             ),
@@ -655,14 +883,17 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
               borderRadius: BorderRadius.circular(16),
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                child: Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    color: const Color.fromRGBO(255, 255, 255, 0.06),
-                    border: Border.all(color: Colors.white.withOpacity(0.15)),
-                  ),
-                  child: Column(
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        color: const Color.fromRGBO(255, 255, 255, 0.06),
+                        border: Border.all(color: Colors.white.withOpacity(0.15)),
+                      ),
+                      child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Text(
@@ -719,7 +950,9 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
                                 padding: const EdgeInsets.all(1.5),
                                 child: TextButton(
                                   onPressed: () {
-                                    Navigator.pushNamed(context, '/game-modes'); // go back
+                                    // Close dialog then pop GamePage to return to Game Modes
+                                    Navigator.of(context).pop();
+                                    Navigator.of(context).pop();
                                   },
                                   style: TextButton.styleFrom(
                                     padding: const EdgeInsets.symmetric(horizontal: 36),
@@ -734,23 +967,22 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
                                 top: -10,
                                 right: -6,
                                 child: Row(
-                                  children: [
-                                    const Text(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: const [
+                                    Text(
                                       "-",
                                       style: TextStyle(
                                         color: Colors.white,
-                                        fontSize: 20,
+                                        fontSize: 18,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    const SizedBox(width: 2),
-                                    Transform.rotate(
-                                      angle: 0.0,
-                                      child: Image.asset(
-                                        'assets/images/heart.png',
-                                        width: 22,
-                                        height: 22,
-                                      ),
+                                    SizedBox(width: 2),
+                                    // Keep existing heart asset path
+                                    Image(
+                                      image: AssetImage('assets/images/heart.png'),
+                                      width: 22,
+                                      height: 22,
                                     ),
                                   ],
                                 ),
@@ -761,7 +993,10 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
                         ],
                       ),
                     ],
-                  ),
+                      ),
+                    ),
+                    const _DialogCloseButton(),
+                  ],
                 ),
               ),
             ),
@@ -770,6 +1005,7 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
       },
     );
   }
+
 
 
 
@@ -789,7 +1025,22 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
     );
   }
 
-  static Widget _resourceIcon(String asset, String value) {
+  void _showStreakDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) {
+        return StreakDialog(
+          avatarPath: 'assets/images/avatar.jpg',
+          username: 'LuxuryinTaste',
+          userTier: 'Beginner',
+          streakDays: _streakDays,
+        );
+      },
+    );
+  }
+
+  Widget _resourceIcon(String asset, String value) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -813,9 +1064,8 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
     );
   }
 
-  static Widget _buildOptionCard(String imagePath, String label) {
-    return Expanded(
-      child: Container(
+  Widget _buildOptionCard(String imagePath, String label) {
+    return Container(
         margin: const EdgeInsets.only(top: 8),
         decoration: BoxDecoration(
           gradient: const RadialGradient(
@@ -901,8 +1151,260 @@ class _GamePageState extends State<GamePage> with TickerProviderStateMixin {
               ),
             ),
           ],
-        ),
       ),
+    );
+  }
+
+  Widget _selectionCard({
+    required String imagePath,
+    required String label,
+    required bool showPrice,
+    required String price,
+    required Color glowColor,
+    Color? borderColor,
+    bool showCorrectAnswer = false,
+    bool showWrongAnswer = false,
+  }) {
+    final bool isSelected = glowColor != Colors.transparent;
+    // Determine palette based on which card this is
+    final bool isGreen = borderColor == const Color(0xFF33B642) || showCorrectAnswer;
+    // Solid glow colors
+    const Color solidGreen = Color(0xFF276630);
+    const Color solidRed = Color(0xFF952B2C);
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // Blurred gradient glow behind card when selected
+        if (isSelected)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: Container(
+                  margin: const EdgeInsets.only(top: 6, left: 6, right: 6),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(28),
+                    boxShadow: [
+                      BoxShadow(
+                        color: (isGreen ? solidGreen : solidRed).withOpacity(0.9),
+                        blurRadius: 30,
+                        spreadRadius: 6,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+        // Original card container (no outer glow/border outlines)
+        Container(
+      decoration: BoxDecoration(
+        gradient: const RadialGradient(
+          center: Alignment(0.08, 0.08),
+          radius: 7.98,
+          colors: [
+                Color.fromRGBO(0, 0, 0, 0.86),
+                Color.fromRGBO(147, 51, 234, 0.46),
+          ],
+          stops: [0.0, 0.5],
+        ),
+            border: Border.all(
+              color: isSelected ? Colors.transparent : const Color(0xFFAEAEAE),
+              width: 1,
+            ),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+                child: Center(
+                    child: Image.asset(imagePath, height: 130, fit: BoxFit.contain),
+                ),
+              ),
+              Positioned(
+                top: -1.5,
+                right: -1,
+                child: GestureDetector(
+                  onTap: () {
+                    SavedItems.addItem(
+                      imagePath: imagePath,
+                      label: label,
+                      price: price,
+                    );
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('$label added to Saved Products'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: Colors.black,
+                    border: Border.all(color: const Color(0xFF491E75), width: 2),
+                    borderRadius: const BorderRadius.only(
+                      bottomLeft: Radius.circular(12),
+                      topRight: Radius.circular(12),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.4),
+                        blurRadius: 4,
+                        offset: const Offset(2, 2),
+                      ),
+                    ],
+                  ),
+                  child: const Center(
+                    child: Icon(Icons.bookmark_border, size: 20, color: Color(0xFF491E75)),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          // Bottom area: when selected, hide strip and divider; when not, show them
+          if (isSelected)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Column(
+                children: [
+                  Text(
+                    _selectedOption == null ? (imagePath.contains('shoe1') ? 'Option 1' : 'Option 2') : label,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                  if (showPrice)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        price,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            )
+          else
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: const BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(0.08, 0.08),
+                radius: 7.98,
+                colors: [
+                  Color.fromRGBO(0, 0, 0, 0.8),
+                  Color.fromRGBO(147, 51, 234, 0.4),
+                ],
+                stops: [0.0, 0.5],
+              ),
+              border: Border(
+                top: BorderSide(color: Color(0xFFAEAEAE), width: 1),
+              ),
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(16)),
+            ),
+            child: Column(
+              children: [
+                Text(
+                    _selectedOption == null ? (imagePath.contains('shoe1') ? 'Option 1' : 'Option 2') : label,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                  ),
+                ),
+                if (showPrice)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      price,
+                      style: const TextStyle(
+                          color: Colors.white70,
+                          fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+        ),
+        
+        // Color overlay when card is selected
+        if (isSelected)
+          Positioned.fill(
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.transparent, // keep selected card bright (no dim overlay)
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _primaryButton(String label, VoidCallback onPressed) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+      decoration: BoxDecoration(
+        gradient: const RadialGradient(
+          center: Alignment(0.08, 0.08),
+          radius: 7.98,
+          colors: [
+            Color.fromRGBO(0, 0, 0, 0.8),
+            Color.fromRGBO(147, 51, 234, 0.4),
+          ],
+          stops: [0.0, 0.5],
+        ),
+        border: Border.all(color: const Color(0xFFAEAEAE), width: 1),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [
+          BoxShadow(color: Color(0x66000000), offset: Offset(0, 4), blurRadius: 4),
+        ],
+      ),
+      child: TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        ),
+        child: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+      ),
+        ),
+        if (label.toLowerCase() == 'undo')
+          Positioned(
+            top: -8,
+            right: -8,
+            child: Transform.rotate(
+              angle: 0.9,
+              child: Image.asset(
+                'assets/images/diamond.png',
+                height: 24,
+                width: 24,
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -1008,26 +1510,29 @@ class _AudioSettingsPopupState extends State<_AudioSettingsPopup> {
                 borderRadius: BorderRadius.circular(20),
                 child: BackdropFilter(
                   filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                  child: SingleChildScrollView(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
-                        gradient: const RadialGradient(
-                          center: Alignment(0, -0.2),
-                          radius: 1.2,
-                          colors: [
-                            Color(0x2FFFFFFF),
-                            Color(0x33FFFFFF),
-                          ],
-                          stops: [0.1, 1.0],
-                        ),
-                        border: Border.all(color: Colors.white24, width: 1),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      SingleChildScrollView(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            gradient: const RadialGradient(
+                              center: Alignment(0, -0.2),
+                              radius: 1.2,
+                              colors: [
+                                Color(0x2FFFFFFF),
+                                Color(0x33FFFFFF),
+                              ],
+                              stops: [0.1, 1.0],
+                            ),
+                            border: Border.all(color: Colors.white24, width: 1),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
                           const SizedBox(height: 20),
                           Text(
                             "SETTINGS",
@@ -1052,7 +1557,7 @@ class _AudioSettingsPopupState extends State<_AudioSettingsPopup> {
                               if (val > 0) isSfxMuted = false;
                             });
                           }),
-                          const SizedBox(height: 32),
+                          const SizedBox(height: 24),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -1089,26 +1594,74 @@ class _AudioSettingsPopupState extends State<_AudioSettingsPopup> {
                               ),
                             ],
                           ),
-                        ],
+                          const SizedBox(height: 24),
+                          // Action pills
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 16,
+                            runSpacing: 16,
+                            children: [
+                              _settingsPill(
+                                icon: Icons.info_outline,
+                                label: 'How to Play',
+                                onTap: () {},
+                              ),
+                              _settingsPill(
+                                icon: Icons.privacy_tip_outlined,
+                                label: 'Privacy',
+                                onTap: () {},
+                              ),
+                              _settingsPill(
+                                icon: Icons.gavel_outlined,
+                                label: 'Terms of Service',
+                                onTap: () {},
+                              ),
+                              _settingsPill(
+                                icon: Icons.headset_mic_outlined,
+                                label: 'Help And Support',
+                                onTap: () {},
+                              ),
+                            ],
+                          ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 5,
-                right: 5,
-                child: GestureDetector(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: const CircleAvatar(
-                    radius: 14,
-                    backgroundColor: Colors.white30,
-                    child: Icon(Icons.close, size: 16, color: Colors.white),
+                      const _DialogCloseButton(),
+                    ],
                   ),
                 ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _settingsPill({required IconData icon, required String label, required VoidCallback onTap}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.15),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white24),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white, size: 18),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1163,6 +1716,16 @@ class _AudioSettingsPopupState extends State<_AudioSettingsPopup> {
                                 end: Alignment.centerRight,
                               ),
                             ),
+                            child: Center(
+                              child: Text(
+                                '${(value * 100).round()}%',
+                                style: const TextStyle(
+                                  color: Colors.black87,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -1200,5 +1763,393 @@ class _AudioIconButton extends StatelessWidget {
         child: Icon(icon, color: Colors.white, size: 20),
       ),
     );
+  }
+}
+
+/// Reusable dialog close button that uses `assets/images/close.png`.
+/// Positioned slightly outside the top-right so the image touches the dialog border curve.
+class _DialogCloseButton extends StatelessWidget {
+  final double size; // square size for the close image
+  final double topOffset; // negative to overlap outwards
+  final double rightOffset; // negative to overlap outwards
+  const _DialogCloseButton({Key? key, this.size = 32, this.topOffset = -10, this.rightOffset = -10}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: topOffset,
+      right: rightOffset,
+      child: Semantics(
+        button: true,
+        label: 'Close',
+        child: GestureDetector(
+          onTap: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            }
+          },
+          child: Image.asset(
+            'assets/images/close.png',
+            width: size,
+            height: size,
+            fit: BoxFit.contain,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// Reward icon animation widget
+class _RewardIcon extends StatefulWidget {
+  final String assetPath;
+
+  const _RewardIcon(this.assetPath);
+
+  @override
+  State<_RewardIcon> createState() => _RewardIconState();
+}
+
+class _RewardIconState extends State<_RewardIcon> with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<Offset> _offsetAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      duration: const Duration(milliseconds: 1000),
+      vsync: this,
+    );
+    _offsetAnim = Tween<Offset>(
+      begin: const Offset(0, 0.6),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SlideTransition(
+      position: _offsetAnim,
+      child: Image.asset(widget.assetPath, width: 44, height: 44),
+    );
+  }
+}
+
+/// --- IMPROVED STREAK DIALOG DESIGN ---
+/// GOAL: Match the second image reference (bigger flames, clear fadefire background, balanced layout)
+/// NOTE: Keep the rest of GamePage unchanged.
+
+class StreakDialog extends StatefulWidget {
+  final String avatarPath;
+  final String username;
+  final String userTier;
+  final int streakDays;
+
+  const StreakDialog({
+    Key? key,
+    required this.avatarPath,
+    required this.username,
+    required this.userTier,
+    required this.streakDays,
+  }) : super(key: key);
+
+  @override
+  State<StreakDialog> createState() => _StreakDialogState();
+}
+
+class _StreakDialogState extends State<StreakDialog>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _entryController;
+  late Animation<double> _scaleAnim;
+  late Animation<double> _fadeAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _entryController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 380),
+    );
+    _scaleAnim = Tween<double>(begin: 0.95, end: 1.0).animate(
+      CurvedAnimation(parent: _entryController, curve: Curves.easeOutBack),
+    );
+    _fadeAnim =
+        CurvedAnimation(parent: _entryController, curve: Curves.easeInOut);
+    _entryController.forward();
+  }
+
+  @override
+  void dispose() {
+    _entryController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // No need for dialogWidth; fixed size per spec
+    return Align(
+      alignment: Alignment.topLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 303, left: 20),
+        child: FadeTransition(
+          opacity: _fadeAnim,
+          child: ScaleTransition(
+            scale: _scaleAnim,
+            child: Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                    child: Container(
+                      width: 346,
+                      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        color: Colors.white.withOpacity(0.12),
+                        border: Border.all(color: Colors.white.withOpacity(0.28), width: 1),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.35),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      constraints: BoxConstraints(
+                        // cap dialog height to avoid bottom overflow
+                        maxHeight: MediaQuery.of(context).size.height * 0.38,
+                      ),
+                      child: DefaultTextStyle.merge(
+                      style: const TextStyle(
+                        decoration: TextDecoration.none,
+                        decorationColor: Colors.transparent,
+                      ),
+                      child: SingleChildScrollView(
+                        physics: const BouncingScrollPhysics(),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                          // Faded fire texture
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: Opacity(
+                                opacity: 0.25,
+                                child: Image.asset(
+                                  'assets/images/fadefire.png',
+                                  fit: BoxFit.cover,
+                                  alignment: Alignment.center,
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          // Edge flames
+                          _flame(left: -40, top: 40, angle: -0.3),
+                          _flame(right: -40, top: 40, angle: 0.3),
+                          _flame(left: -40, bottom: -10, angle: 0.2),
+                          _flame(right: -40, bottom: -10, angle: -0.2),
+
+                          // Content
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  ClipOval(
+                                    child: Image.asset(
+                                      widget.avatarPath,
+                                      width: 38,
+                                      height: 38,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        widget.username,
+                                        style: GoogleFonts.inter(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14,
+                                          height: 1.0,
+                                          letterSpacing: 0,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        widget.userTier,
+                                        style: GoogleFonts.inter(
+                                          color: Colors.white70,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
+                                          height: 1.0,
+                                          letterSpacing: 0,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 24),
+
+                              // Streak Days
+                              Text(
+                                '${widget.streakDays}',
+                                style: GoogleFonts.kronaOne(
+                                  fontSize: 48,
+                                  fontWeight: FontWeight.w400,
+                                  height: 1.0,
+                                  letterSpacing: 0,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              Text(
+                                'DAYS',
+                                style: GoogleFonts.kronaOne(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w400,
+                                  height: 1.0,
+                                  letterSpacing: 0,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+
+                              Text(
+                                "You're On A Streak",
+                                style: GoogleFonts.inter(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  height: 0.88,
+                                  letterSpacing: 0,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 300),
+                                child: Text(
+                                  'Your Consistency Is Unmatched — And We Notice.\nKeep The Streak Alive And Hit 30 For A Surprise Reward',
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white70,
+                                    fontSize: 13,
+                                    height: 1.4,
+                                    fontWeight: FontWeight.w500,
+                                    letterSpacing: 0,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+
+                              Text(
+                                'Next Milestone : 30 Days',
+                                style: GoogleFonts.inter(
+                                  color: Colors.white70,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.0,
+                                  letterSpacing: 0,
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          // Close button
+                          const _DialogCloseButton(size: 32, topOffset: -6, rightOffset: -6),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// --- 🔥 FLAME BUILDER (with flicker + proper scale) ---
+  Widget _flame({
+    double? left,
+    double? right,
+    double? top,
+    double? bottom,
+    double angle = 0,
+  }) {
+    return Positioned(
+      left: left,
+      right: right,
+      top: top,
+      bottom: bottom,
+      child: _FlameFlicker(
+        child: Transform.rotate(
+          angle: angle,
+          child: Image.asset(
+            'assets/images/fire.png',
+            width: 56,
+            height: 56,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// --- Flicker Animation for Flames ---
+class _FlameFlicker extends StatefulWidget {
+  final Widget child;
+  const _FlameFlicker({required this.child});
+  @override
+  State<_FlameFlicker> createState() => _FlameFlickerState();
+}
+
+class _FlameFlickerState extends State<_FlameFlicker>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration(
+        milliseconds: 700 + (300 * (math.Random().nextDouble())).toInt(),
+      ),
+    )..repeat(reverse: true);
+    _opacity = Tween(begin: 0.7, end: 1.0)
+        .animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(opacity: _opacity, child: widget.child);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 }
